@@ -149,15 +149,18 @@ const typed = (hash, hour) => ({types: {EIP712Domain: [{name:'name',type:'string
 function render(e) {
  const el = e.el;
  el.querySelector('.status').textContent = e.status || 'Checking queue...';
+ el.querySelector('.status').style.fontWeight = e.missing ? '700' : '';
+ el.querySelector('.verify').hidden = !!e.missing;
+ el.querySelector('button').hidden = !!e.missing;
  el.querySelector('pre').textContent = JSON.stringify(typed(e.hash, Math.floor(Date.now()/3600000)), null, 2);
  el.querySelector('button').disabled = state.busy || !same(state.account,OWNER) || !e.valid;
 }
 function renderAll() { entries.forEach(render); document.getElementById('acct').textContent = state.account || ''; document.getElementById('wallet-status').textContent = !state.account ? 'Connect the specified account on Ethereum.' : same(state.account,OWNER) ? 'Connected account matches the proposer of record.' : 'This account does not match the proposer of record. Switch accounts in your wallet.'; }
 async function check(e) {
- e.valid=false; e.status='Checking queue...'; render(e);
+ e.valid=false; e.missing=false; e.status='Checking queue...'; render(e);
  try {
   const r=await fetch(QUEUE+e.hash,{cache:'no-store'});
-  if(r.status===404){e.status='Not found in the queue. It may have been removed.';return;}
+  if(r.status===404){e.missing=true; e.status='This proposal is no longer in Safe’s Queue Service. There is nothing to delete.';return;}
   if(!r.ok) throw Error('HTTP '+r.status);
   const x=await r.json();
   if(!same(x.safeTxHash,e.hash)||!same(x.safe,FOUNDATION)||String(x.chainId)!=='1'||String(x.nonce)!==String(e.nonce)||!same(x.proposer,OWNER)||x.proposedVia!=='DELEGATE'||!same(x.proposedBy,PROPOSER)){e.status='Queue details do not match this page. Check them before signing.';return;}
@@ -190,7 +193,7 @@ async function signDelete(e) {
   const signature=await window.ethereum.request({method:'eth_signTypedData_v4',params:[accounts[0],JSON.stringify(data)]});
   const response=await fetch(QUEUE+e.hash,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({signature})});
   if(response.status!==204) throw Error('Queue Service returned HTTP '+response.status+'. Check the queue before trying again.');
-  e.valid=false; e.status='Deleted from the queue.';
+  e.valid=false; e.missing=true; e.status='Deleted from the queue. There is nothing left to delete.';
  } catch(err){e.valid=false;e.status='Request did not complete: '+(err.message||String(err));}
  finally {state.busy=false;renderAll();}
 }
